@@ -1,0 +1,30 @@
+# Entornos virtuales
+.venv/
+venv/
+env/
+
+# Bytecode y cachés de Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Variables de entorno y secretos locales
+.env
+.env.*
+!.env.example
+
+# Bases de datos locales y artefactos temporales
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Configuración local de editor y SO
+.vscode/
+.idea/
+.DS_Store

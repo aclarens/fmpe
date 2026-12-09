@@ -1,0 +1,32 @@
+# Configuración externa de la constelación y simulación para FMPE.
+# Compartida por planner-service, orbit-execution-service y el script de demo.
+
+omega: 1.0                # Velocidad angular compartida en grados por tick (> 0)
+capture_tolerance: 2.0    # Distancia circular máxima (en grados) para capturar un target
+slew_distance: 15.0       # Recorrido angular mínimo en la dirección de movimiento entre capturas
+failure_probability: 0.15 # Probabilidad base de fallo por intento de captura (0.0 a 1.0)
+random_seed: 42           # Semilla aleatoria para resultados reproducibles
+
+satellites:
+  - satellite_id: sat_alpha
+    start_theta: 0.0
+  - satellite_id: sat_bravo
+    start_theta: 180.0
+
+demo_requests:
+  - request_id: req_1
+    target_name: port_capture
+    target_theta: 10.0
+    priority: 1
+  - request_id: req_2
+    target_name: crop_survey
+    target_theta: 20.0
+    priority: 2
+  - request_id: req_3
+    target_name: glacier_monitor
+    target_theta: 190.0
+    priority: 1
+  - request_id: req_4
+    target_name: coastal_scan
+    target_theta: 355.0
+    priority: 3

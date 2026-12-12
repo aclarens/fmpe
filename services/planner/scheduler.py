@@ -79,14 +79,6 @@ class _CandidateWindow:
     satellite: SatelliteConfig
     ticks: tuple[int, ...]
 
-    @property
-    def start_tick(self) -> int:
-        return self.ticks[0]
-
-    @property
-    def end_tick(self) -> int:
-        return self.ticks[-1]
-
 
 def _earliest_tick_at_or_after(ticks: tuple[int, ...], min_tick: int) -> int | None:
     """Devuelve el primer tick de una ventana ordenada >= min_tick, o None."""
@@ -146,24 +138,17 @@ def build_schedule(
                     _CandidateWindow(request=req, satellite=sat, ticks=window)
                 )
 
-    # Ordenamos cronológicamente por fin de ventana para tomar siempre el primer tick
-    # libre dentro de cada ventana y encontrar buenas soluciones rápido.
+    # Ordenamos cronológicamente por fin de ventana (ticks[-1]) y luego inicio (ticks[0])
+    # para tomar siempre el primer tick libre y encontrar buenas soluciones rápido.
     candidates.sort(
         key=lambda c: (
-            c.end_tick,
-            c.start_tick,
+            c.ticks[-1],
+            c.ticks[0],
             c.request.priority,
             c.request.request_id,
             c.satellite.satellite_id,
         )
     )
-
-    # Precalculamos qué request_ids siguen disponibles desde cada índice (para podar ramas).
-    suffix_request_ids: list[frozenset[str]] = [frozenset()] * (len(candidates) + 1)
-    for idx in range(len(candidates) - 1, -1, -1):
-        suffix_request_ids[idx] = suffix_request_ids[idx + 1] | {
-            candidates[idx].request.request_id
-        }
 
     best_plan: list[ScheduledCapture] = []
     best_rank = _schedule_rank(best_plan)
@@ -175,9 +160,9 @@ def build_schedule(
     def search(idx: int) -> None:
         nonlocal best_plan, best_rank
 
-        # Poda exacta: si ni sumando todas las requests restantes empatamos el mejor total, cortamos.
-        remaining_possible = len(suffix_request_ids[idx] - used_requests)
-        if len(current_plan) + remaining_possible < len(best_plan):
+        # Poda simple: si ni tomando todos los candidatos que faltan empatamos
+        # la cantidad de capturas del mejor plan, cortamos esta rama.
+        if len(current_plan) + (len(candidates) - idx) < len(best_plan):
             return
 
         if idx == len(candidates):

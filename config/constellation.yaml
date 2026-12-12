@@ -1,4 +1,3 @@
-# Configuración externa de la constelación y simulación para FMPE.
 # Compartida por planner-service, orbit-execution-service y el script de demo.
 
 omega: 1.0                # Velocidad angular compartida en grados por tick (> 0)

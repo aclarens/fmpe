@@ -1,0 +1,33 @@
+# Ejemplo con velocidades angulares distintas por satélite.
+
+omega: 1.0                # Velocidad por defecto si un satélite no define la propia
+capture_tolerance: 2.0
+slew_distance: 15.0
+failure_probability: 0.15
+random_seed: 42
+
+satellites:
+  - satellite_id: sat_alpha
+    start_theta: 0.0
+    omega: 1.0
+  - satellite_id: sat_bravo
+    start_theta: 180.0
+    omega: 1.5
+
+demo_requests:
+  - request_id: req_1
+    target_name: port_capture
+    target_theta: 10.0
+    priority: 1
+  - request_id: req_2
+    target_name: crop_survey
+    target_theta: 20.0
+    priority: 2
+  - request_id: req_3
+    target_name: glacier_monitor
+    target_theta: 190.0
+    priority: 1
+  - request_id: req_4
+    target_name: coastal_scan
+    target_theta: 355.0
+    priority: 3

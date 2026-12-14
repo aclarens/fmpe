@@ -144,3 +144,44 @@ def test_worker_consumes_plan_publishes_events_and_acks():
 
     assert len(broker.published) == 2
     assert broker.acked == ["msg-1"]
+
+
+def test_engine_uses_per_satellite_omega_and_slowest_orbit_horizon():
+    plan = MissionPlanMessage(
+        simulation_id="sim-var01",
+        omega=1.0,
+        failure_probability=0.0,
+        random_seed=42,
+        satellites=[
+            SatelliteConfig(satellite_id="sat_slow", start_theta=0.0, omega=0.5),
+            SatelliteConfig(satellite_id="sat_fast", start_theta=180.0, omega=1.5),
+        ],
+        captures=[
+            ScheduledCapture(
+                request_id="req_fast",
+                target_name="fast_target",
+                target_theta=195.0,
+                priority=1,
+                satellite_id="sat_fast",
+                tick=10,
+                capture_theta=195.0,
+            ),
+            ScheduledCapture(
+                request_id="req_slow",
+                target_name="slow_target",
+                target_theta=200.0,
+                priority=1,
+                satellite_id="sat_slow",
+                tick=400,
+                capture_theta=200.0,
+            ),
+        ],
+    )
+    events: list[ExecutionEvent] = []
+    OrbitExecutionEngine(tick_delay_seconds=0.0).execute_plan(plan, events.append)
+
+    completed = {
+        e.request_id: e for e in events if e.event_type == "CAPTURE_COMPLETED"
+    }
+    assert completed["req_fast"].attempted_at_theta == pytest.approx(195.0)
+    assert completed["req_slow"].attempted_at_theta == pytest.approx(200.0)

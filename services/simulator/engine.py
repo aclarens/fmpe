@@ -11,7 +11,7 @@ from services.planner.models import (
     MissionPlanMessage,
     ScheduledCapture,
 )
-from services.planner.scheduler import orbit_tick_count, satellite_position
+from services.planner.scheduler import satellite_position, simulation_tick_count
 
 DEFAULT_ERROR_REASON = "OPTICAL_PAYLOAD_LOCK_TIMEOUT"
 
@@ -40,6 +40,10 @@ class OrbitExecutionEngine:
         sat_start_theta = {
             sat.satellite_id: sat.start_theta for sat in plan.satellites
         }
+        sat_omega = {
+            sat.satellite_id: (sat.omega if sat.omega is not None else plan.omega)
+            for sat in plan.satellites
+        }
 
         captures_by_tick: dict[int, list[ScheduledCapture]] = defaultdict(list)
         ordered_captures = sorted(
@@ -49,7 +53,7 @@ class OrbitExecutionEngine:
         for capture in ordered_captures:
             captures_by_tick[capture.tick].append(capture)
 
-        total_ticks = orbit_tick_count(plan.omega)
+        total_ticks = simulation_tick_count(plan.satellites, plan.omega)
 
         for tick in range(total_ticks):
             if stop_event is not None and stop_event.is_set():
@@ -63,7 +67,7 @@ class OrbitExecutionEngine:
                 position = satellite_position(
                     sat_start_theta[capture.satellite_id],
                     tick,
-                    plan.omega,
+                    sat_omega[capture.satellite_id],
                 )
 
                 started = ExecutionEvent(

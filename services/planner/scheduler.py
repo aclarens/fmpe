@@ -25,6 +25,17 @@ def orbit_tick_count(omega: float) -> int:
     return math.ceil((ORBIT_DEGREES / omega) - EPSILON)
 
 
+def simulation_tick_count(
+    satellites: list[SatelliteConfig], default_omega: float
+) -> int:
+    if not satellites:
+        return orbit_tick_count(default_omega)
+    min_omega = min(
+        sat.omega if sat.omega is not None else default_omega for sat in satellites
+    )
+    return orbit_tick_count(min_omega)
+
+
 def min_slew_ticks(slew_distance: float, omega: float) -> int:
     if slew_distance <= 0:
         return 1
@@ -36,11 +47,12 @@ def find_capture_windows(
     target_theta: float,
     omega: float,
     capture_tolerance: float,
+    total_ticks: int | None = None,
 ) -> list[tuple[int, ...]]:
-    total_ticks = orbit_tick_count(omega)
+    ticks_limit = total_ticks if total_ticks is not None else orbit_tick_count(omega)
     valid_ticks = [
         tick
-        for tick in range(total_ticks)
+        for tick in range(ticks_limit)
         if circular_distance(
             satellite_position(satellite.start_theta, tick, omega),
             target_theta,
@@ -100,7 +112,14 @@ def build_schedule(
     if not requests:
         return ScheduleResult(scheduled=[], rejected_request_ids=[])
 
-    slew_gap = min_slew_ticks(config.slew_distance, config.omega)
+    sat_omega = {
+        sat.satellite_id: config.satellite_omega(sat) for sat in config.satellites
+    }
+    slew_gap_by_sat = {
+        sat_id: min_slew_ticks(config.slew_distance, omega)
+        for sat_id, omega in sat_omega.items()
+    }
+    total_ticks = simulation_tick_count(config.satellites, config.omega)
 
     candidates: list[_CandidateWindow] = []
     for req in requests:
@@ -108,8 +127,9 @@ def build_schedule(
             for window in find_capture_windows(
                 satellite=sat,
                 target_theta=req.target_theta,
-                omega=config.omega,
+                omega=sat_omega[sat.satellite_id],
                 capture_tolerance=config.capture_tolerance,
+                total_ticks=total_ticks,
             ):
                 candidates.append(
                     _CandidateWindow(request=req, satellite=sat, ticks=window)
@@ -160,7 +180,7 @@ def build_schedule(
             if tick is not None:
                 prev_next_free = sat_next_free[sat_id]
                 used_requests.add(req_id)
-                sat_next_free[sat_id] = tick + slew_gap
+                sat_next_free[sat_id] = tick + slew_gap_by_sat[sat_id]
                 current_plan.append(
                     ScheduledCapture(
                         request_id=req_id,
@@ -172,7 +192,7 @@ def build_schedule(
                         capture_theta=satellite_position(
                             candidate.satellite.start_theta,
                             tick,
-                            config.omega,
+                            sat_omega[sat_id],
                         ),
                     )
                 )

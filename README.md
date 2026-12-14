@@ -20,7 +20,8 @@ Cliente / Demo ──HTTP──▶ planner-service ──XADD (plan único)─�
 ```text
 fmpe/
 ├── config/
-│   └── constellation.yaml             # Satélites, parámetros orbitales, semilla y pedidos de demo
+│   ├── constellation.yaml                 # Configuración base del enunciado (ω compartida)
+│   └── constellation_variable_speeds.yaml # Ejemplo con velocidades angulares distintas por satélite
 ├── services/
 │   ├── planner/                       # API FastAPI, PostgreSQL, Redis Streams y scheduler
 │   └── simulator/                     # Simulación orbital y worker de ejecución
@@ -55,7 +56,7 @@ Para ver los logs en vivo se puede correr `make logs`. La API queda disponible e
 
 Si ya tenés los puertos `8000`, `5432` o `6379` ocupados en tu máquina, podés cambiar solo el puerto izquierdo en `docker-compose.yml` (por ejemplo `"5433:5432"` o `"8001:8000"`). Los contenedores siguen hablando entre sí por la red interna sin tocar ninguna configuración más.
 
-Los parámetros de la constelación (`omega`, `capture_tolerance`, `slew_distance`, `failure_probability`, `random_seed`, lista de satélites y `demo_requests`) se configuran desde `config/constellation.yaml`.
+Los parámetros de la constelación (`omega`, `capture_tolerance`, `slew_distance`, `failure_probability`, `random_seed`, lista de satélites y `demo_requests`) se configuran desde `config/constellation.yaml`. También hay un ejemplo con velocidades distintas por satélite en `config/constellation_variable_speeds.yaml` (cada satélite puede definir su propio `omega`, y si se omite hereda el valor global). Para correr la demo con ese archivo basta apuntar la variable `CONSTELLATION_CONFIG` a `/app/config/constellation_variable_speeds.yaml`.
 
 ### Endpoints principales
 
@@ -107,11 +108,11 @@ make test
 
 El modelo orbital y las reglas implementadas en `services/planner/scheduler.py` son:
 
-- Los satélites se mueven en un anillo circular de `0°` a `360°` con la misma velocidad angular `ω > 0`.
-- Cada corrida cubre una vuelta completa: ticks enteros `t` desde `0` hasta `360 / ω` (sin incluir el límite superior).
-- En cada tick `t`, la posición de un satélite es `(θ_start + t * ω) mod 360`.
+- Los satélites se mueven en un anillo circular de `0°` a `360°`. Cada satélite usa su propia velocidad angular `ω_i > 0` si la define en el YAML, o la `ω` global por defecto.
+- Cada corrida cubre una vuelta completa del satélite más lento, ticks enteros `t` desde `0` hasta `ceil(360 / min(ω_i))` (sin incluir el límite superior). Si hay satélites más rápidos, pueden dar más de una vuelta y generar más de una ventana para el mismo objetivo.
+- En cada tick `t`, la posición de un satélite es `(θ_start + t * ω_i) mod 360`.
 - Un satélite puede capturar un objetivo en el tick `t` si la distancia circular más corta entre ambos es menor o igual a `capture_tolerance` (`d(a, b) = min(|a - b|, 360° - |a - b|)`).
-- Después de una captura, el mismo satélite tiene que avanzar al menos `slew_distance` grados antes de volver a capturar (incluyendo el paso de `360°` a `0°`). En ticks enteros eso equivale a esperar al menos `ceil(slew_distance / ω)` ticks (mínimo 1).
+- Después de una captura, el mismo satélite tiene que avanzar al menos `slew_distance` grados antes de volver a capturar (incluyendo el paso de `360°` a `0°`). En ticks enteros eso equivale a esperar al menos `ceil(slew_distance / ω_i)` ticks (mínimo 1).
 
 Elegir siempre las capturas de mayor prioridad primero no siempre da el mejor resultado. Por ejemplo, un pedido de prioridad 1 puede bloquear por slew a dos pedidos de prioridad 2, cuando el objetivo principal es meter la mayor cantidad posible de capturas.
 

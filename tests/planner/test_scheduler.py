@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from services.planner.config import (
@@ -11,6 +13,7 @@ from services.planner.scheduler import (
     circular_distance,
     orbit_tick_count,
     satellite_position,
+    simulation_tick_count,
 )
 
 
@@ -125,3 +128,70 @@ def test_decimal_target_within_tolerance_and_unreachable_rejected():
     res_miss = build_schedule([_req("miss", 10.5, 1)], strict)
     assert res_miss.scheduled == []
     assert res_miss.rejected_request_ids == ["miss"]
+
+
+def test_variable_speeds_yaml_and_default_omega_fallback():
+    yaml_path = (
+        Path(__file__).resolve().parents[2]
+        / "config"
+        / "constellation_variable_speeds.yaml"
+    )
+    config = load_constellation_config(yaml_path)
+
+    assert config.satellite_omega(config.satellites[0]) == pytest.approx(1.0)
+    assert config.satellite_omega(config.satellites[1]) == pytest.approx(1.5)
+    assert simulation_tick_count(config.satellites, config.omega) == 360
+
+    requests = [CaptureRequestCreate(**r.model_dump()) for r in config.demo_requests]
+    result = build_schedule(requests, config)
+    by_req = {item.request_id: item for item in result.scheduled}
+
+    assert len(result.scheduled) == 4
+    assert result.rejected_request_ids == []
+    # sat_bravo (1.5°/tick) llega a 190° en tick 6 y a 20° en tick 132 (en vez de 198)
+    assert by_req["req_3"].satellite_id == "sat_bravo"
+    assert by_req["req_3"].tick == 6
+    assert by_req["req_2"].satellite_id == "sat_bravo"
+    assert by_req["req_2"].tick == 132
+
+    fallback_cfg = ConstellationConfig(
+        omega=1.0,
+        satellites=[
+            SatelliteConfig(satellite_id="sat_default", start_theta=0.0),
+            SatelliteConfig(satellite_id="sat_fast", start_theta=180.0, omega=2.0),
+        ],
+    )
+    assert fallback_cfg.satellite_omega(fallback_cfg.satellites[0]) == pytest.approx(1.0)
+    assert fallback_cfg.satellite_omega(fallback_cfg.satellites[1]) == pytest.approx(2.0)
+
+
+def test_variable_speeds_shorter_slew_and_second_pass():
+    # sat_fast (2°/tick) cumple 15° de slew en 8 ticks y da 2 vueltas en 360 ticks
+    config = ConstellationConfig(
+        omega=1.0,
+        capture_tolerance=0.0,
+        slew_distance=15.0,
+        satellites=[
+            SatelliteConfig(satellite_id="sat_slow", start_theta=180.0, omega=1.0),
+            SatelliteConfig(satellite_id="sat_fast", start_theta=0.0, omega=2.0),
+        ],
+    )
+
+    # 20° y 36° están a 16°: sat_fast los toma en tick 10 y tick 18 (8 ticks de diferencia)
+    res_slew = build_schedule([_req("a", 20.0, 1), _req("b", 36.0, 1)], config)
+    by_req = {item.request_id: item for item in res_slew.scheduled}
+    assert by_req["a"].satellite_id == "sat_fast"
+    assert by_req["a"].tick == 10
+    assert by_req["b"].satellite_id == "sat_fast"
+    assert by_req["b"].tick == 18
+
+    # 10°, 14° y 18° están demasiado cerca entre sí; sat_fast puede tomar uno en su 2da vuelta (tick 189)
+    res_passes = build_schedule(
+        [_req("t1", 10.0, 1), _req("t2", 14.0, 1), _req("t3", 18.0, 1)],
+        config,
+    )
+    assert len(res_passes.scheduled) == 3
+    assert any(
+        item.satellite_id == "sat_fast" and item.tick >= 180
+        for item in res_passes.scheduled
+    )

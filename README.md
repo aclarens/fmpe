@@ -29,11 +29,14 @@ fmpe/
 │   └── demo.py                        # Demo end-to-end contra planner-service
 ├── postman/
 │   └── FMPE.postman_collection.json   # Colección de Postman con casos de prueba
+├── observability/
+│   ├── prometheus/                    # Scrape config y reglas de alerta
+│   └── grafana/                       # Datasource y dashboard pre-armado (FMPE Mission Control)
 ├── tests/
 │   ├── planner/                       # Tests de scheduler, API, idempotencia y concurrencia
 │   └── simulator/                     # Tests del simulador, reproducibilidad y apagado limpio
 ├── Dockerfile                         # Build multi-stage
-├── docker-compose.yml                 # PostgreSQL, Redis y los dos servicios Python
+├── docker-compose.yml                 # PostgreSQL, Redis, los dos servicios, Prometheus y Grafana
 └── Makefile                           # Comandos para levantar, probar y bajar el entorno
 ```
 
@@ -42,7 +45,7 @@ fmpe/
 Requisitos: Docker y Docker Compose v2+.
 
 ```bash
-# Construye las imágenes, levanta los 4 contenedores y espera a que estén listos
+# Construye las imágenes, levanta el stack completo y espera a que esté listo
 make infra-up
 
 # Corre la demo completa (envía demo_requests, inicia la órbita y consulta los resultados)
@@ -52,9 +55,14 @@ make demo
 make infra-down
 ```
 
-Para ver los logs en vivo se puede correr `make logs`. La API queda disponible en `http://localhost:8000` (documentación en `/docs` y chequeo de salud en `/health`).
+Para ver los logs en vivo se puede correr `make logs`. Servicios disponibles al levantar el entorno:
 
-Si ya tenés los puertos `8000`, `5432` o `6379` ocupados en tu máquina, podés cambiar solo el puerto izquierdo en `docker-compose.yml` (por ejemplo `"5433:5432"` o `"8001:8000"`). Los contenedores siguen hablando entre sí por la red interna sin tocar ninguna configuración más.
+- **API Planner:** `http://localhost:8000` (Swagger en `/docs`, salud en `/health` y métricas en `/metrics`)
+- **Métricas Simulador:** `http://localhost:8001/metrics`
+- **Grafana (Dashboard):** `http://localhost:3000` (abre directo en **FMPE Mission Control**, sin login)
+- **Prometheus (Métricas y Alertas):** `http://localhost:9090` y `http://localhost:9090/alerts`
+
+Si ya tenés alguno de esos puertos (`8000`, `8001`, `5432`, `6379`, `9090`, `3000`) ocupado en tu máquina, podés cambiar solo el puerto izquierdo en `docker-compose.yml` (por ejemplo `"5433:5432"` o `"3001:3000"`). Los contenedores siguen hablando entre sí por la red interna sin tocar ninguna configuración más.
 
 Los parámetros de la constelación (`omega`, `capture_tolerance`, `slew_distance`, `failure_probability`, `random_seed`, lista de satélites y `demo_requests`) se configuran desde `config/constellation.yaml`. También hay un ejemplo con velocidades distintas por satélite en `config/constellation_variable_speeds.yaml` (cada satélite puede definir su propio `omega`, y si se omite hereda el valor global). Para correr la demo con ese archivo basta apuntar la variable `CONSTELLATION_CONFIG` a `/app/config/constellation_variable_speeds.yaml`.
 
@@ -66,7 +74,7 @@ Los parámetros de la constelación (`omega`, `capture_tolerance`, `slew_distanc
 
 ### Probar la API a mano (Postman o curl)
 
-Con Postman se puede importar [postman/FMPE.postman_collection.json](postman/FMPE.postman_collection.json) (File -> Import). Tiene 4 carpetas para probar validaciones (`422`), idempotencia (`409`), rechazos por slew (`REJECTED`) y una corrida completa.
+Con Postman se puede importar [postman/FMPE.postman_collection.json](postman/FMPE.postman_collection.json) (File -> Import). Tiene 5 carpetas para probar validaciones (`422`), idempotencia (`409`), rechazos por slew (`REJECTED`), una corrida completa y chequeos de salud/métricas.
 
 Sin Postman, con `make infra-up` levantado, se puede correr el flujo básico desde la terminal:
 
@@ -130,7 +138,22 @@ Por eso el planificador busca la mejor combinación válida:
 
 Los pedidos que no entran en el mejor plan quedan en estado `REJECTED`.
 
-## 4. Production Readiness (100+ Satélites en Múltiples Planos)
+## 4. Observabilidad (Métricas, Dashboard y Alertas)
+
+Ambos servicios exponen métricas en `/metrics` que **Prometheus** recolecta cada 5 segundos y **Grafana** muestra en `http://localhost:3000` (dashboard *FMPE Mission Control*, listo sin login al correr `make infra-up`).
+
+- **Qué medimos:** tráfico y latencia p95 del API (agrupados por ruta), tiempo de planificación, simulaciones activas, capturas planificadas/rechazadas y resultados por satélite y motivo de fallo.
+- **Alertas configuradas (`observability/prometheus/alerts.yml`):**
+  - `ServiceDown`: algún servicio deja de responder por más de 30s.
+  - `HighCaptureFailureRate`: fallos por encima del 25% (superior al baseline de 15%).
+  - `PlannerConflictSpike`: 5 o más respuestas `409 Conflict` en 5 minutos.
+  - `PlannerHighScheduleLatency`: p95 del planificador por encima de 1 segundo.
+
+![Dashboard FMPE Mission Control en Grafana](docs/grafana-dashboard.png)
+
+![Alertas activas en Prometheus](docs/prometheus-alerts.jpg)
+
+## 5. Production Readiness (100+ Satélites en Múltiples Planos)
 
 Para llevar este prototipo a una constelación real de más de 100 satélites repartidos en varios planos orbitales, haría estos cambios:
 
@@ -138,11 +161,11 @@ Para llevar este prototipo a una constelación real de más de 100 satélites re
 - **Órbitas reales y contacto con antenas en tierra:** hoy todos los satélites giran en un mismo círculo y se asume conexión permanente. En producción habría que calcular órbitas reales en distintos planos y tener en cuenta cuándo cada satélite tiene contacto con una antena en tierra para enviarle el plan y recibir los resultados.
 - **Base de datos y colas a escala:** en lugar de frenar toda la flota con un único bloqueo global en PostgreSQL, separaría el bloqueo por plano orbital o por corrida, sumando un pool de conexiones e índices. En la cola de mensajes, agregaría recuperación de mensajes sin confirmar, reintentos con espera creciente y una cola aparte para mensajes que fallen repetidamente.
 - **Despliegue en Kubernetes:** correr varias réplicas detrás de un balanceador con actualizaciones sin corte, autoescalado según la carga, chequeos de salud separados (uno para ver si el proceso sigue vivo y otro para ver si PostgreSQL y Redis responden), límites de CPU/memoria y manejo seguro de credenciales (por ejemplo con AWS Secrets Manager, nunca en archivos de texto).
-- **Observabilidad:** logs en JSON con el ID de simulación y de pedido para seguir cada operación de punta a punta, junto con métricas básicas (tiempo de planificación, tasa de capturas fallidas o rechazadas y atraso en la cola) y alertas ante desvíos.
+- **Observabilidad a escala:** sobre las métricas y alertas que ya tenemos con Prometheus y Grafana, sumaría logs en JSON con ID de simulación y de pedido (tracing distribuido) y ruteo de alertas vía Alertmanager a Slack o PagerDuty.
 
-## 5. Flujo de Git (Gitflow)
+## 6. Flujo de Git (Gitflow)
 
 - `master`: versión estable con tags (`v1.0.0`).
 - `develop`: integración (Test / QA), donde entran los PRs de las features.
-- `feature/*`: una rama por bloque (`feature/planner-service`, `feature/orbit-execution-service`, `feature/docker-and-demo`).
+- `feature/*`: una rama por bloque (`feature/planner-service`, `feature/orbit-execution-service`, `feature/docker-and-demo`, `feature/variable-satellite-speeds`, `feature/observability`).
 - `release/*`: sale de `develop` para validación final; al cerrar se mergea a `master` (con tag) y de vuelta a `develop`.

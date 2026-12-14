@@ -1,16 +1,19 @@
 import asyncio
 import logging
 import os
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from services.planner.broker import RedisStreamBroker, get_redis_url
 from services.planner.config import DEFAULT_CONFIG_PATH, load_constellation_config
 from services.planner.database import get_database_url, init_db
+from services.planner.metrics import HTTP_REQUEST_DURATION, HTTP_REQUESTS_TOTAL
 from services.planner.models import (
     CaptureRequestCreate,
     CaptureResponse,
@@ -87,6 +90,24 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    @app.middleware("http")
+    async def record_http_metrics(request: Request, call_next):
+        if request.url.path == "/metrics":
+            return await call_next(request)
+        start = time.perf_counter()
+        response = await call_next(request)
+        route = request.scope.get("route")
+        path = route.path if route is not None else request.url.path
+        HTTP_REQUESTS_TOTAL.labels(
+            method=request.method,
+            path=path,
+            status_code=str(response.status_code),
+        ).inc()
+        HTTP_REQUEST_DURATION.labels(method=request.method, path=path).observe(
+            time.perf_counter() - start
+        )
+        return response
+
     @app.exception_handler(ConflictError)
     async def handle_conflict(_request: Request, exc: Exception) -> JSONResponse:
         return JSONResponse(
@@ -149,6 +170,10 @@ def create_app() -> FastAPI:
             else status.HTTP_503_SERVICE_UNAVAILABLE,
             content={"status": "ok" if all_ok else "degraded", "checks": checks},
         )
+
+    @app.get("/metrics", include_in_schema=False)
+    def metrics() -> Response:
+        return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
     return app
 

@@ -31,7 +31,7 @@ class RedisStreamBroker:
                 mkstream=True,
             )
         except ResponseError as exc:
-            if "BUSYGROUP" not in str(exc):  # el consumer group ya existe
+            if "BUSYGROUP" not in str(exc):
                 raise
 
     def publish_plan(self, plan: MissionPlanMessage) -> str:

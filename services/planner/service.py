@@ -1,7 +1,16 @@
 import logging
+import time
 from typing import Any
 
 from services.planner.config import ConstellationConfig
+from services.planner.metrics import (
+    ACTIVE_SIMULATION,
+    CAPTURE_OUTCOMES_TOTAL,
+    CAPTURES_REJECTED_TOTAL,
+    CAPTURES_SCHEDULED_TOTAL,
+    SCHEDULE_DURATION,
+    SIMULATION_RUNS_TOTAL,
+)
 from services.planner.models import (
     CaptureRequestCreate,
     CaptureResponse,
@@ -36,7 +45,9 @@ class PlannerService:
         return capture
 
     def start_simulation(self) -> SimulationResponse:
+        start = time.perf_counter()
         simulation_id, schedule = self.repository.start_simulation(self.config)
+        SCHEDULE_DURATION.observe(time.perf_counter() - start)
 
         if schedule.scheduled:
             plan = MissionPlanMessage(
@@ -58,6 +69,11 @@ class PlannerService:
                     "Could not dispatch mission plan to execution broker."
                 ) from exc
 
+        SIMULATION_RUNS_TOTAL.inc()
+        CAPTURES_SCHEDULED_TOTAL.inc(len(schedule.scheduled))
+        CAPTURES_REJECTED_TOTAL.inc(len(schedule.rejected_request_ids))
+        ACTIVE_SIMULATION.set(1 if schedule.scheduled else 0)
+
         return SimulationResponse(
             simulation_id=simulation_id,
             status="ACTIVE" if schedule.scheduled else "COMPLETED",
@@ -66,7 +82,14 @@ class PlannerService:
         )
 
     def handle_execution_event(self, event: ExecutionEvent) -> None:
-        self.repository.apply_execution_event(event)
+        applied, simulation_completed = self.repository.apply_execution_event(event)
+        if applied and event.event_type == "CAPTURE_COMPLETED":
+            CAPTURE_OUTCOMES_TOTAL.labels(
+                result=event.result or "UNKNOWN",
+                error_reason=event.error_reason or "none",
+            ).inc()
+        if simulation_completed:
+            ACTIVE_SIMULATION.set(0)
 
     def check_health(self) -> dict[str, bool]:
         return {

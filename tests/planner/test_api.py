@@ -189,3 +189,32 @@ def test_broker_failure_reverts_and_health_checks():
         broker.healthy = True
         repo.healthy = False
         assert client.get("/health").status_code == 503
+
+
+def test_metrics_endpoint_exposes_http_and_capture_metrics():
+    app, _, broker, service = _make_app()
+    with TestClient(app) as client:
+        client.post("/api/v1/captures", json=_payload("req_m1", 10.0))
+        client.post("/api/v1/simulations")
+        plan = broker.published_plans[0]
+
+        service.handle_execution_event(
+            ExecutionEvent(
+                event_type="CAPTURE_COMPLETED",
+                simulation_id=plan.simulation_id,
+                request_id="req_m1",
+                satellite_id="sat_alpha",
+                attempted_at_theta=10.0,
+                result="SUCCESS",
+                completed_at_timestamp=datetime.now(UTC),
+            )
+        )
+        client.get("/api/v1/captures/req_m1")
+
+        res = client.get("/metrics")
+        assert res.status_code == 200
+        body = res.text
+        assert "fmpe_http_requests_total" in body
+        assert 'path="/api/v1/captures/{request_id}"' in body
+        assert "fmpe_captures_scheduled_total" in body
+        assert 'fmpe_capture_outcomes_total{error_reason="none",result="SUCCESS"}' in body

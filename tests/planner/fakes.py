@@ -93,7 +93,7 @@ class InMemoryPlannerRepository:
             if self.active_sim == simulation_id:
                 self.active_sim = None
 
-    def apply_execution_event(self, event: ExecutionEvent) -> None:
+    def apply_execution_event(self, event: ExecutionEvent) -> tuple[bool, bool]:
         with self._lock:
             row = self.rows.get(event.request_id)
             if (
@@ -101,13 +101,17 @@ class InMemoryPlannerRepository:
                 or row["simulation_id"] != event.simulation_id
                 or row["status"] in TERMINAL_STATUSES
             ):
-                return
+                return False, False
+
+            applied = False
+            simulation_completed = False
 
             if event.event_type == "CAPTURE_STARTED" and row["status"] == CaptureStatus.SCHEDULED:
                 row.update(
                     status=CaptureStatus.IN_PROGRESS,
                     attempted_at_theta=event.attempted_at_theta,
                 )
+                applied = True
             elif event.event_type == "CAPTURE_COMPLETED":
                 final = (
                     CaptureStatus.SUCCEEDED
@@ -120,6 +124,7 @@ class InMemoryPlannerRepository:
                     completed_at_timestamp=event.completed_at_timestamp,
                     error_reason=event.error_reason,
                 )
+                applied = True
                 sim_id = row["simulation_id"]
                 remaining = sum(
                     1
@@ -129,6 +134,9 @@ class InMemoryPlannerRepository:
                 )
                 if remaining == 0 and self.active_sim == sim_id:
                     self.active_sim = None
+                    simulation_completed = True
+
+            return applied, simulation_completed
 
     def is_healthy(self) -> bool:
         return self.healthy

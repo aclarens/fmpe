@@ -2,15 +2,24 @@ import logging
 import os
 import signal
 import threading
+import time
 from typing import Any
 
+from prometheus_client import start_http_server
 from redis.exceptions import RedisError
 
 from services.planner.broker import get_redis_url
+from services.planner.models import ExecutionEvent
 from services.simulator.broker import SimulatorStreamBroker
 from services.simulator.engine import OrbitExecutionEngine
+from services.simulator.metrics import (
+    SIMULATOR_ACTIVE_RUN,
+    SIMULATOR_CAPTURES_TOTAL,
+    SIMULATOR_PLAN_DURATION,
+)
 
 DEFAULT_TICK_DELAY_SECONDS = 0.005
+DEFAULT_METRICS_PORT = 8001
 
 logger = logging.getLogger(__name__)
 
@@ -40,11 +49,27 @@ def run_worker(
                 len(plan.captures),
                 plan.omega,
             )
-            engine.execute_plan(
-                plan=plan,
-                on_event=broker.publish_event,
-                stop_event=stop_event,
-            )
+
+            def _publish_and_record(event: ExecutionEvent) -> None:
+                if event.event_type == "CAPTURE_COMPLETED":
+                    SIMULATOR_CAPTURES_TOTAL.labels(
+                        satellite_id=event.satellite_id,
+                        result=event.result or "UNKNOWN",
+                    ).inc()
+                broker.publish_event(event)
+
+            SIMULATOR_ACTIVE_RUN.set(1)
+            start = time.perf_counter()
+            try:
+                engine.execute_plan(
+                    plan=plan,
+                    on_event=_publish_and_record,
+                    stop_event=stop_event,
+                )
+            finally:
+                SIMULATOR_PLAN_DURATION.observe(time.perf_counter() - start)
+                SIMULATOR_ACTIVE_RUN.set(0)
+
             # solo hacemos ACK si la corrida terminó entera (sin SIGTERM en el medio)
             if not stop_event.is_set():
                 broker.ack_plan(message_id)
@@ -65,6 +90,10 @@ def main() -> None:
 
     signal.signal(signal.SIGTERM, _handle_shutdown)
     signal.signal(signal.SIGINT, _handle_shutdown)
+
+    metrics_port = int(os.getenv("METRICS_PORT", str(DEFAULT_METRICS_PORT)))
+    start_http_server(metrics_port)
+    logger.info("Metrics endpoint listening on :%d/metrics.", metrics_port)
 
     broker = SimulatorStreamBroker(get_redis_url())
     broker.ensure_consumer_group()

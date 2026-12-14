@@ -36,7 +36,7 @@ services:
     environment:
       DATABASE_URL: postgresql://fmpe:fmpe@postgres:5432/fmpe
       REDIS_URL: redis://redis:6379/0
-      CONSTELLATION_CONFIG: /app/config/constellation.yaml
+      CONSTELLATION_CONFIG: ${CONSTELLATION_CONFIG:-/app/config/constellation.yaml}
     volumes:
       - ./config:/app/config:ro
     depends_on:
@@ -60,15 +60,71 @@ services:
   orbit-execution-service:
     build: .
     command: ["python", "-m", "services.simulator.main"]
+    ports:
+      - "8001:8001"
     environment:
       REDIS_URL: redis://redis:6379/0
       SIMULATION_TICK_DELAY_SECONDS: "0.005"
+      METRICS_PORT: "8001"
     depends_on:
       redis:
         condition: service_healthy
       planner-service:
         condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/metrics', timeout=2)",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     stop_grace_period: 10s
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=24h"
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+    depends_on:
+      planner-service:
+        condition: service_healthy
+      orbit-execution-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:9090/-/healthy"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    ports:
+      - "3000:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Admin"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: "/var/lib/grafana/dashboards/fmpe-overview.json"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
 volumes:
   postgres_data:

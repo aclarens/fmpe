@@ -212,7 +212,7 @@ class PostgresPlannerRepository:
                 )
             conn.commit()
 
-    def apply_execution_event(self, event: ExecutionEvent) -> None:
+    def apply_execution_event(self, event: ExecutionEvent) -> tuple[bool, bool]:
         with open_connection(self.database_url) as conn:
             with conn.cursor() as cur:
                 active_simulation_id = self._lock_active_simulation(cur)
@@ -223,11 +223,14 @@ class PostgresPlannerRepository:
                 )
                 row = cur.fetchone()
                 if row is None or row["simulation_id"] != event.simulation_id:
-                    return
+                    return False, False
 
                 current_status = CaptureStatus(row["status"])
                 if current_status in TERMINAL_STATUSES:
-                    return
+                    return False, False
+
+                applied = False
+                simulation_completed = False
 
                 if event.event_type == "CAPTURE_STARTED":
                     if current_status == CaptureStatus.SCHEDULED:
@@ -244,6 +247,7 @@ class PostgresPlannerRepository:
                                 event.request_id,
                             ),
                         )
+                        applied = True
                 elif event.event_type == "CAPTURE_COMPLETED":
                     final_status = (
                         CaptureStatus.SUCCEEDED
@@ -267,6 +271,7 @@ class PostgresPlannerRepository:
                             event.request_id,
                         ),
                     )
+                    applied = True
 
                     cur.execute(
                         """
@@ -286,8 +291,10 @@ class PostgresPlannerRepository:
                         cur.execute(
                             "UPDATE planner_state SET active_simulation_id = NULL WHERE id = 1"
                         )
+                        simulation_completed = True
 
             conn.commit()
+            return applied, simulation_completed
 
     def is_healthy(self) -> bool:
         try:

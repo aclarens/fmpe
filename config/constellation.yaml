@@ -1,4 +1,4 @@
-# Compartida por planner-service, orbit-execution-service y el script de demo.
+# Leída por planner-service y el script de demo (el simulador recibe la config en cada plan).
 
 omega: 1.0                # Velocidad angular compartida en grados por tick (> 0)
 capture_tolerance: 2.0    # Distancia circular máxima (en grados) para capturar un target

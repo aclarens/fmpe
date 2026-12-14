@@ -1,0 +1,47 @@
+groups:
+  - name: fmpe-alerts
+    rules:
+      - alert: ServiceDown
+        expr: up == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Servicio {{ $labels.job }} caído"
+          description: "Prometheus no pudo leer /metrics de {{ $labels.job }} durante más de 30s."
+
+      - alert: HighCaptureFailureRate
+        expr: |
+          (
+            sum(fmpe_capture_outcomes_total{result="FAILURE"})
+            / clamp_min(sum(fmpe_capture_outcomes_total), 1)
+          ) > 0.25
+          and sum(fmpe_capture_outcomes_total) >= 4
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Tasa alta de fallos de captura (> 25%)"
+          description: "Los fallos superan el 25% (por encima del baseline esperado de 15%)."
+
+      - alert: PlannerConflictSpike
+        expr: sum(increase(fmpe_http_requests_total{status_code="409"}[5m])) >= 5
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pico de respuestas 409 Conflict en planner-service"
+          description: "Se registraron 5 o más conflictos en los últimos 5 minutos."
+
+      - alert: PlannerHighScheduleLatency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(fmpe_schedule_duration_seconds_bucket[5m]))
+          ) > 1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Latencia alta en el planificador (p95 > 1s)"
+          description: "El cálculo del plan está tardando más de 1 segundo en el percentil 95."

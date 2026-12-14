@@ -1,0 +1,440 @@
+{
+  "info": {
+    "_postman_id": "63001bca-da77-4d0b-9adb-f2930f01f38f",
+    "name": "FMPE",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "A - ángulo prohibido (360.0, fuera de [0°, 360°)) y  priority: 0",
+      "item": [
+        {
+          "name": "Angulo prohibido",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"request_id\": \"req_bad\",\n    \"target_name\": \"invalid\",\n    \"target_theta\": 360.0,\n    \"priority\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:8000/api/v1/captures",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8000",
+              "path": [
+                "api",
+                "v1",
+                "captures"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Prioridad 0",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"request_id\": \"req_bad\",\n    \"target_name\": \"invalid\",\n    \"target_theta\": 340.0,\n    \"priority\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:8000/api/v1/captures",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8000",
+              "path": [
+                "api",
+                "v1",
+                "captures"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "B -  Idempotencia estricta",
+      "item": [
+        {
+          "name": "req_1 ok",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"request_id\": \"req_1\",\n    \"target_name\": \"port_capture\",\n    \"target_theta\": 10.0,\n    \"priority\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:8000/api/v1/captures",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8000",
+              "path": [
+                "api",
+                "v1",
+                "captures"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "req_1 otra vez --> rechaza",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"request_id\": \"req_1\",\n    \"target_name\": \"port_capture\",\n    \"target_theta\": 10.0,\n    \"priority\": 9\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:8000/api/v1/captures",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8000",
+              "path": [
+                "api",
+                "v1",
+                "captures"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "C - REJECTED por restricción de slew",
+      "item": [
+        {
+          "name": "slew_1",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"request_id\": \"slew_1\",\n    \"target_name\": \"a\",\n    \"target_theta\": 50.0,\n    \"priority\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:8000/api/v1/captures",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8000",
+              "path": [
+                "api",
+                "v1",
+                "captures"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "slew_2",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"request_id\": \"slew_2\",\n    \"target_name\": \"b\",\n    \"target_theta\": 52.0,\n    \"priority\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:8000/api/v1/captures",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8000",
+              "path": [
+                "api",
+                "v1",
+                "captures"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "slew_3",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"request_id\": \"slew_3\",\n    \"target_name\": \"c\",\n    \"target_theta\": 54.0,\n    \"priority\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:8000/api/v1/captures",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8000",
+              "path": [
+                "api",
+                "v1",
+                "captures"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Arranca simulación",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8000/api/v1/simulations",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8000",
+              "path": [
+                "api",
+                "v1",
+                "simulations"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "slew_3 : REJECTED",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8000/api/v1/captures/slew_3",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8000",
+              "path": [
+                "api",
+                "v1",
+                "captures",
+                "slew_3"
+              ]
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Con 2 satélites, al enviar 3 objetivos separados por menos de 15°, cada satélite captura uno y el de menor prioridad (slew_3) queda REJECTED."
+    },
+    {
+      "name": "D - Escenario ok: Target decimal en nueva órbita",
+      "item": [
+        {
+          "name": "req_5 --> QUEUED",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"request_id\": \"req_5\",\n    \"target_name\": \"buenos_aires\",\n    \"target_theta\": 142.5,\n    \"priority\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:8000/api/v1/captures",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8000",
+              "path": [
+                "api",
+                "v1",
+                "captures"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Arranca simulación",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8000/api/v1/simulations",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8000",
+              "path": [
+                "api",
+                "v1",
+                "simulations"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Estado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8000/api/v1/captures/req_5",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8000",
+              "path": [
+                "api",
+                "v1",
+                "captures",
+                "req_5"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "E - Salud, 404 y Métricas",
+      "item": [
+        {
+          "name": "Captura inexistente (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8000/api/v1/captures/no_existe",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8000",
+              "path": [
+                "api",
+                "v1",
+                "captures",
+                "no_existe"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Health planner",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8000/health",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8000",
+              "path": [
+                "health"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Métricas planner",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8000/metrics",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8000",
+              "path": [
+                "metrics"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Métricas simulador",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8001/metrics",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8001",
+              "path": [
+                "metrics"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

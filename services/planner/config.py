@@ -9,6 +9,7 @@ DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "constell
 class SatelliteConfig(BaseModel):
     satellite_id: str = Field(min_length=1)
     start_theta: float = Field(ge=0.0, lt=360.0)
+    omega: float | None = Field(default=None, gt=0.0)
 
 
 class DemoRequestConfig(BaseModel):
@@ -33,6 +34,9 @@ class ConstellationConfig(BaseModel):
         if len(ids) != len(set(ids)):
             raise ValueError("Satellite IDs must be unique.")
         return self
+
+    def satellite_omega(self, satellite: SatelliteConfig) -> float:
+        return satellite.omega if satellite.omega is not None else self.omega
 
 
 def load_constellation_config(path: Path | str = DEFAULT_CONFIG_PATH) -> ConstellationConfig:

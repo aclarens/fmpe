@@ -5,9 +5,9 @@
 El proyecto corre en Docker Compose con dos servicios Python, PostgreSQL y Redis:
 
 ```text
-Cliente / Demo ──HTTP──▶ planner-service ──XADD (plan único)──▶ Redis Streams ──XREADGROUP──▶ orbit-execution-service
-                               │                                      ▲                                  │
-                          PostgreSQL                                  └────── XADD (eventos) ────────────┘
+Cliente / Demo --HTTP--> planner-service --XADD (plan único)--> Redis Streams --XREADGROUP--> orbit-execution-service
+                               |                                      ^                                  |
+                          PostgreSQL                                  +------ XADD (eventos) ------------+
 ```
 
 - `planner-service` (`services/planner/`): recibe los pedidos de captura por HTTP, los guarda en PostgreSQL, arma el plan cuando arranca una simulación y lo manda una sola vez al simulador.

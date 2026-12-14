@@ -23,7 +23,7 @@ class SimulatorStreamBroker:
                 mkstream=True,
             )
         except ResponseError as exc:
-            if "BUSYGROUP" not in str(exc):  # el consumer group ya existe
+            if "BUSYGROUP" not in str(exc):
                 raise
 
     def read_plans(
